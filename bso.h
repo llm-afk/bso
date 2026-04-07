@@ -5,6 +5,8 @@
 
 #define BSO_UNIT_NUM 1
 
+#define ARRAY_SIZE(arr) (sizeof(arr) / sizeof((arr)[0]))
+
 typedef void (*bso_edge_cb_t)(void);
 
 typedef struct{
@@ -24,14 +26,18 @@ typedef struct{
     bso_edge_cb_t falling_edge_cb;
 }bso_unit_t;
 
+typedef bso_unit_t* bso_unit_handle_t;
+
 typedef struct{
     bso_unit_t units[BSO_UNIT_NUM];
     uint8_t registered_unit_count;
 }bso_t;
 
 extern bso_t bso;
-bso_unit_t *bso_register_unit(bso_edge_cb_t rising_edge_cb, bso_edge_cb_t falling_edge_cb, uint8_t idle_val);
-void bso_unit_set_sequence(bso_unit_t *unit, const bso_item_t *sequence, uint16_t sequence_len);
+bso_unit_handle_t bso_register_unit(bso_edge_cb_t rising_edge_cb, bso_edge_cb_t falling_edge_cb, uint8_t idle_val);
+void bso_unit_set_sequence(bso_unit_handle_t unit, const bso_item_t *sequence, uint16_t sequence_len);
+#define bso_unit_set_sequence_auto(unit, seq) \
+    bso_unit_set_sequence((unit), (seq), ARRAY_SIZE(seq))
 void bso_loop(void);
 
 #endif
