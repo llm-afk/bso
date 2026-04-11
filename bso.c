@@ -17,6 +17,7 @@ bso_unit_handle_t bso_register_unit(bso_edge_cb_t rising_edge_cb, bso_edge_cb_t 
     unit->idle_val = idle_val;
     unit->current_val = idle_val;
     unit->prev_val = idle_val;
+    unit->is_running = 0;
     bso.registered_unit_count++;
     return unit;
 }
@@ -26,8 +27,9 @@ bso_unit_handle_t bso_register_unit(bso_edge_cb_t rising_edge_cb, bso_edge_cb_t 
  * @param unit 指定的unit句柄
  * @param sequence 新的sequence指针
  * @param sequence_len 新的sequence段数量
+ * @param loop_target 0-循环执行该序列 其他整整数-循环的次数，结束了回到idle
  */
-void bso_unit_set_sequence(bso_unit_handle_t unit, const bso_item_t *sequence, uint16_t sequence_len)
+void bso_unit_set_sequence(bso_unit_handle_t unit, const bso_item_t *sequence, uint16_t sequence_len, uint16_t loop_target)
 {
     unit->sequence = sequence;
     unit->sequence_len = sequence_len;
@@ -35,6 +37,9 @@ void bso_unit_set_sequence(bso_unit_handle_t unit, const bso_item_t *sequence, u
     unit->remain_ticks = unit->sequence[0].len;
     unit->current_val = unit->idle_val;
     unit->prev_val = unit->idle_val;
+    unit->loop_target = loop_target;
+    unit->remain_loop_counters = loop_target;
+    unit->is_running = 1;
 }
 
 /**
@@ -52,7 +57,7 @@ void bso_loop(void)
     {
         bso_unit_t *unit_temp = &bso.units[unit_index];
 
-        unit_temp->current_val = unit_temp->sequence[unit_temp->item_index].value;
+        unit_temp->current_val =  unit_temp->is_running ? unit_temp->sequence[unit_temp->item_index].value : unit_temp->idle_val;
         if(unit_temp->current_val ^ unit_temp->prev_val)
         {
             switch((unit_temp->current_val << 1) | unit_temp->prev_val)
@@ -62,13 +67,23 @@ void bso_loop(void)
             }
         }
         unit_temp->prev_val = unit_temp->current_val;
-        if(!(--unit_temp->remain_ticks))
+        if(unit_temp->is_running)
         {
-            if(++unit_temp->item_index == unit_temp->sequence_len)
+            if(!(--unit_temp->remain_ticks))
             {
-                unit_temp->item_index = 0;
+                if(++unit_temp->item_index == unit_temp->sequence_len)
+                {
+                    unit_temp->item_index = 0;
+                    if(unit_temp->loop_target)
+                    {
+                        if(!(--unit_temp->remain_loop_counters))
+                        {
+                            unit_temp->is_running = 0;
+                        }
+                    }
+                }
+                unit_temp->remain_ticks = unit_temp->sequence[unit_temp->item_index].len;
             }
-            unit_temp->remain_ticks = unit_temp->sequence[unit_temp->item_index].len;
         }
     }
 }
